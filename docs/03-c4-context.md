@@ -1,26 +1,25 @@
-# C4 Level 1 — System Context
+# C4 Level 1 - System Context
 
-```mermaid
-flowchart TB
-    classDef person fill:#08427b,stroke:#052e56,color:#fff
-    classDef system fill:#1168bd,stroke:#0b4884,color:#fff
-    classDef external fill:#999999,stroke:#6b6b6b,color:#fff
+Диаграмма C4 Level 1 (System Context) для сервиса купонов. Нотация: PlantUML C4.
 
-    Buyer["Покупатель"]:::person
-    Cashier["Кассир"]:::person
-    Manager["Менеджер"]:::person
-    Support["Поддержка / антифрод"]:::person
+![C4 L1 - System Context](images/c4-l1.png)
 
-    POS["Касса (POS)"]:::external
-    Promo["Система акций"]:::external
-    DWH["DWH компании"]:::external
+## Исходный код диаграммы (PlantUML C4)
 
-    Coupon["Сервис купонов"]:::system
+```text
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
 
-    Buyer -->|"Предъявляет / получает купон"| POS
-    Cashier -->|"Работает"| POS
-    POS -->|"API, внутренний канал"| Coupon
-    Manager -->|"Массовые операции (до 200 000)"| Coupon
-    Support -->|"Разбор E, массовое гашение"| Coupon
-    Promo -->|"Акции, ТТ, даты (ETL 15 мин)"| Coupon
-    Coupon -->|"Купоны и события (Ежедневно + Kafka)"| DWH
+title C4 L1 - System Context: Сервис купонов
+
+System(coupon, "Сервис купонов", "Активация, проверка, гашение, восстановление, ключи касс, массовые операции")
+
+System_Ext(pos, "Касса (POS)", "Внешняя система: активация, проверка, гашение, восстановление, проверка/выдача ключа")
+System_Ext(promo, "Система акций", "Внешний источник акций, ТТ, дат действия")
+System_Ext(dwh, "DWH компании", "Внешний получатель купонов и событий")
+
+Rel(pos, coupon, "Активация, проверка, гашение, восстановление, проверка/выдача ключа", "API, внутренний канал")
+Rel(promo, coupon, "Акции, ТТ, даты", "ETL каждые 15 мин")
+Rel(coupon, dwh, "Купоны и события", "Ежедневно + Kafka")
+
+@endumla
