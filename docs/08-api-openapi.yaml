@@ -1,0 +1,398 @@
+openapi: 3.0.3
+info:
+  title: Coupon Service API (POS)
+  version: 1.0.0
+  description: |
+    API для взаимодействия касс с сервисом купонов.
+    Операции: активация, проверка перед гашением, гашение, восстановление,
+    проверка ключа кассы и выдача ключа на следующий месяц.
+    Аутентификация: ключ кассы в заголовке X-POS-Key (передаётся по внутреннему каналу).
+
+servers:
+  - url: https://coupon-service.internal/api/v1
+    description: Внутренний контур 
+
+tags:
+  - name: Coupons
+    description: Операции с купонами
+  - name: Auth
+    description: Авторизация кассы и ключи
+
+paths:
+  /coupons/activate:
+    post:
+      tags: [Coupons]
+      summary: Активация купона
+      description: |
+        Активирует купон по запросу кассы. Присваивает статус A и фиксирует событие ACTIVATE.
+        Поддерживает асинхронную обработку пачками.
+      operationId: activateCoupon
+      security:
+        - PosKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivateCouponRequest'
+      responses:
+        '200':
+          description: Купон активирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivateCouponResponse'
+        '202':
+          description: Пачка принята в очередь на асинхронную обработку
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncAcceptedResponse'
+        '400':
+          description: Невалидные данные (акция, ТТ, дата)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Купон уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Неверный ключ кассы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /coupons/check:
+    post:
+      tags: [Coupons]
+      summary: Проверка купона перед гашением
+      description: |
+        Синхронно проверяет возможность гашения купона и возвращает перечень акций,
+        по которым купон может быть погашен.
+      operationId: checkCoupon
+      security:
+        - PosKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckCouponRequest'
+      responses:
+        '200':
+          description: Результат проверки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckCouponResponse'
+        '401':
+          description: Неверный ключ кассы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /coupons/redeem:
+    post:
+      tags: [Coupons]
+      summary: Гашение купона
+      description: |
+        Синхронно гасит купон (A -> D), фиксирует акцию гашения (redemption_promo_id)
+        и событие REDEEM. Поддерживает идемпотентность по ключу.
+      operationId: redeemCoupon
+      security:
+        - PosKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemCouponRequest'
+      responses:
+        '200':
+          description: Купон погашен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedeemCouponResponse'
+        '400':
+          description: Акция не действует / срок истёк
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Купон уже погашен (D -> D) или конфликт статуса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Неверный ключ кассы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /coupons/restore:
+    post:
+      tags: [Coupons]
+      summary: Восстановление купона
+      description: |
+        Возвращает купон из статуса D в A (RESTORE). Доступно при действующей акции.
+        Инициируется запросом от кассы или ручной операцией менеджера/поддержки.
+      operationId: restoreCoupon
+      security:
+        - PosKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreCouponRequest'
+      responses:
+        '200':
+          description: Купон восстановлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestoreCouponResponse'
+        '400':
+          description: Акция не действует / срок истёк
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Купон не в статусе D
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Неверный ключ кассы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/pos-key:
+    post:
+      tags: [Auth]
+      summary: Проверка ключа кассы
+      description: |
+        Проверяет ключ кассы при включении и подтверждает авторизацию на день.
+        Раз в месяц (26-го числа) вместе с подтверждением выдаёт ключ на следующий месяц.
+      operationId: checkPosKey
+      security:
+        - PosKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PosKeyCheckRequest'
+      responses:
+        '200':
+          description: Ключ валиден, касса авторизована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosKeyCheckResponse'
+        '401':
+          description: Неверный ключ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    PosKey:
+      type: apiKey
+      in: header
+      name: X-POS-Key
+      description: Ключ безопасности кассы (передаётся по внутреннему каналу)
+
+  schemas:
+    ActivateCouponRequest:
+      type: object
+      required: [coupon_num, promo_id, store_code, pos_num, idempotency_key]
+      properties:
+        coupon_num:
+          type: string
+          maxLength: 20
+          example: "12345678901234567890"
+        promo_id:
+          type: integer
+          format: int64
+          example: 1001
+        store_code:
+          type: string
+          maxLength: 10
+          example: "TT001"
+        pos_num:
+          type: integer
+          example: 5
+        idempotency_key:
+          type: string
+          maxLength: 64
+          example: "act-2026-12-22-0001"
+
+    ActivateCouponResponse:
+      type: object
+      properties:
+        coupon_num:
+          type: string
+        status:
+          type: string
+          enum: [A]
+        activation_date:
+          type: string
+          format: date-time
+
+    AsyncAcceptedResponse:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Пачка принята в очередь"
+
+    CheckCouponRequest:
+      type: object
+      required: [coupon_num, store_code, pos_num]
+      properties:
+        coupon_num:
+          type: string
+          maxLength: 20
+        store_code:
+          type: string
+          maxLength: 10
+        pos_num:
+          type: integer
+
+    CheckCouponResponse:
+      type: object
+      properties:
+        coupon_num:
+          type: string
+        status:
+          type: string
+          enum: [A, D, E]
+        redeemable_promos:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: Перечень акций, по которым купон может быть погашен
+
+    RedeemCouponRequest:
+      type: object
+      required: [coupon_num, promo_id, store_code, pos_num, idempotency_key]
+      properties:
+        coupon_num:
+          type: string
+          maxLength: 20
+        promo_id:
+          type: integer
+          format: int64
+          description: Акция гашения
+        store_code:
+          type: string
+          maxLength: 10
+        pos_num:
+          type: integer
+        idempotency_key:
+          type: string
+          maxLength: 64
+
+    RedeemCouponResponse:
+      type: object
+      properties:
+        coupon_num:
+          type: string
+        status:
+          type: string
+          enum: [D]
+        redemption_date:
+          type: string
+          format: date-time
+        redemption_promo_id:
+          type: integer
+          format: int64
+
+    RestoreCouponRequest:
+      type: object
+      required: [coupon_num, store_code, pos_num, idempotency_key]
+      properties:
+        coupon_num:
+          type: string
+          maxLength: 20
+        promo_id:
+          type: integer
+          format: int64
+          description: Акция (для запроса от кассы)
+        store_code:
+          type: string
+          maxLength: 10
+        pos_num:
+          type: integer
+        idempotency_key:
+          type: string
+          maxLength: 64
+
+    RestoreCouponResponse:
+      type: object
+      properties:
+        coupon_num:
+          type: string
+        status:
+          type: string
+          enum: [A]
+
+    PosKeyCheckRequest:
+      type: object
+      required: [store_code, pos_num]
+      properties:
+        store_code:
+          type: string
+          maxLength: 10
+        pos_num:
+          type: integer
+        key:
+          type: string
+          description: Ключ кассы (также передаётся в заголовке X-POS-Key)
+
+    PosKeyCheckResponse:
+      type: object
+      properties:
+        authorized:
+          type: boolean
+        valid_to:
+          type: string
+          format: date
+        next_key:
+          type: string
+          nullable: true
+          description: Ключ на следующий месяц (выдаётся 26-го числа)
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "COUPON_ALREADY_REDEEMED"
+        message:
+          type: string
+          example: "Купон уже погашен"
+        details:
+          type: string
+          nullable: true
