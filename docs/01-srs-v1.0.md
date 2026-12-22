@@ -481,7 +481,7 @@
 
 1. Открыть `https://editor.swagger.io/`.
 2. Выбрать File -> Import URL.
-3. Вставить raw-ссылку на файл `08-api-openapi.yaml` из репозитория (например: `https://raw.githubusercontent.com/<username>/<repo>/main/docs/08-api-openapi.yaml`).
+3. Вставить raw-ссылку на файл `08-api-openapi.yaml` из репозитория (`https://raw.githubusercontent.com/Milkhenson/coupon-service-migration/refs/heads/master/docs/08-api-openapi.yaml`).
 4. Откроется Swagger UI со всеми эндпоинтами, схемами и кодами ошибок.
 
 ## История изменений
