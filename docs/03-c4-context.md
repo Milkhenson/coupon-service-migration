@@ -22,4 +22,4 @@ Rel(pos, coupon, "Активация, проверка, гашение, восс
 Rel(promo, coupon, "Акции, ТТ, даты", "ETL каждые 15 мин")
 Rel(coupon, dwh, "Купоны и события", "Ежедневно + Kafka")
 
-@endumla
+@enduml
